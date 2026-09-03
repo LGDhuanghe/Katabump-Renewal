@@ -209,31 +209,60 @@ def _xdotool_click(x: int, y: int):
         os.system(f"xdotool mousemove {x} {y} click 1 2>/dev/null")
 
 def _restart_proxy():
-    if not os.path.exists("sing-box"):
-        print("  （本环境无 sing-box 可执行文件，跳过代理节点切换）")
-        return
-    print("\n🔄 重启 sing-box 以切换代理节点...")
-    subprocess.run(["pkill", "-9", "-f", "sing-box"], capture_output=True)
-    time.sleep(2)
-    log = open("singbox.log", "ab")
-    try:
-        subprocess.Popen(
-            ["./sing-box", "run", "-c", "config.json"],
-            stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
-        )
-    finally:
-        log.close()
-    time.sleep(26)
-    try:
-        with open("singbox.log", "rb") as f:
-            lines = f.read().decode("utf-8", "ignore").splitlines()
-        shown = 0
-        for ln in lines[-40:]:
-            if ("urltest" in ln or "selected" in ln or "node-" in ln) and shown < 5:
-                print("   sing-box:", ln.strip())
-                shown += 1
-    except Exception:
-        pass
+    proxy_type = os.environ.get("PROXY_TYPE", "singbox").lower()
+
+    if proxy_type == "xray":
+        if not os.path.exists("xray"):
+            print("  （本环境无 xray 可执行文件，跳过代理节点切换）")
+            return
+        print("\n🔄 重启 xray-core 以切换代理节点...")
+        subprocess.run(["pkill", "-9", "-f", "xray"], capture_output=True)
+        time.sleep(2)
+        log = open("xray.log", "ab")
+        try:
+            subprocess.Popen(
+                ["./xray", "run", "-c", "xray_config.json"],
+                stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+        finally:
+            log.close()
+        time.sleep(8)
+        try:
+            with open("xray.log", "rb") as f:
+                lines = f.read().decode("utf-8", "ignore").splitlines()
+            shown = 0
+            for ln in lines[-20:]:
+                if shown < 5:
+                    print("   xray:", ln.strip())
+                    shown += 1
+        except Exception:
+            pass
+    else:
+        if not os.path.exists("sing-box"):
+            print("  （本环境无 sing-box 可执行文件，跳过代理节点切换）")
+            return
+        print("\n🔄 重启 sing-box 以切换代理节点...")
+        subprocess.run(["pkill", "-9", "-f", "sing-box"], capture_output=True)
+        time.sleep(2)
+        log = open("singbox.log", "ab")
+        try:
+            subprocess.Popen(
+                ["./sing-box", "run", "-c", "config.json"],
+                stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+        finally:
+            log.close()
+        time.sleep(26)
+        try:
+            with open("singbox.log", "rb") as f:
+                lines = f.read().decode("utf-8", "ignore").splitlines()
+            shown = 0
+            for ln in lines[-40:]:
+                if ("urltest" in ln or "selected" in ln or "node-" in ln) and shown < 5:
+                    print("   sing-box:", ln.strip())
+                    shown += 1
+        except Exception:
+            pass
 
 def _switch_to_turnstile_frame(sb):
     try:
