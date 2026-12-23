@@ -73,97 +73,16 @@ def send_tg_message(status_icon, status_text, time_left=""):
     except Exception as e:
         print(f"⚠️ Telegram 通知发送异常: {e}")
 
-_EXPAND_JS = """
-(function() {
-    var ts = document.querySelector('input[name="cf-turnstile-response"]');
-    if (!ts) return 'no-turnstile';
-    var el = ts;
-    for (var i = 0; i < 20; i++) {
-        el = el.parentElement;
-        if (!el) break;
-        var s = window.getComputedStyle(el);
-        if (s.overflow === 'hidden' || s.overflowX === 'hidden' || s.overflowY === 'hidden')
-            el.style.overflow = 'visible';
-        el.style.minWidth = 'max-content';
-    }
-    document.querySelectorAll('iframe').forEach(function(f){
-        if (f.src && f.src.includes('challenges.cloudflare.com')) {
-            f.style.width = '300px'; f.style.height = '65px';
-            f.style.minWidth = '300px';
-            f.style.visibility = 'visible'; f.style.opacity = '1';
-        }
-    });
-    return 'done';
-})()
-"""
-
 _EXISTS_JS = """
-(function(){
-    return document.querySelector('input[name="cf-turnstile-response"]') !== null;
-})()
+return (function(){ var box = document.querySelector('.cf-turnstile'); if (!box) return false; var r = box.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()
 """
 
 _SOLVED_JS = """
-(function(){
-    var i = document.querySelector('input[name="cf-turnstile-response"]');
-    return !!(i && i.value && i.value.length > 20);
-})()
+return (function(){ var i = document.querySelector('input[name="cf-turnstile-response"]'); return !!(i && i.value && i.value.length > 20); })()
 """
 
-_WININFO_JS = """
-(function(){
-    return {
-        sx: window.screenX || 0,
-        sy: window.screenY || 0,
-        oh: window.outerHeight,
-        ih: window.innerHeight
-    };
-})()
-"""
-
-_TURNSTILE_BBOX_JS = """
-(function(){
-    function expand(f){
-        f.style.width='300px'; f.style.height='80px';
-        f.style.minWidth='300px'; f.style.minHeight='80px';
-        f.style.visibility='visible'; f.style.opacity='1';
-        f.style.zIndex='9999';
-        var p=f.parentElement, guard=0;
-        while(p && guard<14){ p.style.overflow='visible'; p=p.parentElement; guard++; }
-        var r=f.getBoundingClientRect();
-        return { x: Math.round(r.left), y: Math.round(r.top),
-                 w: Math.round(r.width), h: Math.round(r.height) };
-    }
-    if (!window.frames) return null;
-    var frames = document.querySelectorAll('iframe');
-    for (var i=0;i<frames.length;i++){
-        var f=frames[i]; var src=f.src||'';
-        if (src.indexOf('challenges.cloudflare.com')>-1 || src.indexOf('/turnstile/')>-1){
-            var r=f.getBoundingClientRect();
-            if (r.width>0 && r.height>0) return expand(f);
-        }
-    }
-    var q = document.querySelector(
-        '[class*="cf-turnstile"] iframe, [id*="turnstile"] iframe, '+
-        '[class*="turnstile"] iframe, .cf-turnstile-wrapper iframe'
-    );
-    if (q) return expand(q);
-    return null;
-})()
-"""
-
-_IFRAME_MAP_JS = """
-(function(){
-    var out=[];
-    var frames=document.querySelectorAll('iframe');
-    for (var i=0;i<frames.length;i++){
-        var f=frames[i], r=f.getBoundingClientRect();
-        out.push({ src:(f.src||'').slice(0,80),
-                   x:Math.round(r.left), y:Math.round(r.top),
-                   w:Math.round(r.width), h:Math.round(r.height) });
-    }
-    return JSON.stringify(out);
-})()
+_TURNSTILE_BOX_JS = """
+return (function(){ var box = document.querySelector('.cf-turnstile'); if (!box) return null; var r = box.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return null; return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; })()
 """
 
 def js_fill_input(sb, selector: str, text: str):
@@ -182,31 +101,6 @@ def js_fill_input(sb, selector: str, text: str):
         el.dispatchEvent(new Event('change', {{ bubbles: true }}));
     }})()
     """)
-
-def _activate_window():
-    for cls in ["chrome", "chromium", "Chromium", "Chrome", "google-chrome"]:
-        try:
-            r = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", cls], capture_output=True, text=True, timeout=3)
-            wids = [w for w in r.stdout.strip().split("\n") if w.strip()]
-            if wids:
-                subprocess.run(["xdotool", "windowactivate", "--sync", wids[0]], timeout=3, stderr=subprocess.DEVNULL)
-                time.sleep(0.2)
-                return
-        except Exception:
-            pass
-    try:
-        subprocess.run(["xdotool", "getactivewindow", "windowactivate"], timeout=3, stderr=subprocess.DEVNULL)
-    except Exception:
-        pass
-
-def _xdotool_click(x: int, y: int):
-    _activate_window()
-    try:
-        subprocess.run(["xdotool", "mousemove", "--sync", str(x), str(y)], timeout=3, stderr=subprocess.DEVNULL)
-        time.sleep(0.15)
-        subprocess.run(["xdotool", "click", "1"], timeout=2, stderr=subprocess.DEVNULL)
-    except Exception:
-        os.system(f"xdotool mousemove {x} {y} click 1 2>/dev/null")
 
 def _restart_proxy():
     proxy_type = os.environ.get("PROXY_TYPE", "singbox").lower()
@@ -264,28 +158,16 @@ def _restart_proxy():
         except Exception:
             pass
 
-def _switch_to_turnstile_frame(sb):
-    try:
-        el = sb.driver.execute_script("""
-        (function(){
-            var frames = document.querySelectorAll('iframe');
-            for (var i = 0; i < frames.length; i++){
-                var f = frames[i], s = f.src || '';
-                if (s.indexOf('challenges.cloudflare.com') > -1 ||
-                    s.indexOf('turnstile') > -1) return f;
-            }
-            var q = document.querySelector(
-                '[class*="cf-turnstile"], [id*="turnstile"]');
-            if (q){ var qf = q.querySelector('iframe'); if (qf) return qf; }
-            return null;
-        })()
-        """)
-        if el is None:
-            return False
-        sb.driver.switch_to.frame(el)
-        return True
-    except Exception:
-        return False
+def _cdp_click(sb, x: int, y: int):
+    for typ, extra in (
+        ("mouseMoved", {}),
+        ("mousePressed", {"button": "left", "buttons": 1, "clickCount": 1}),
+        ("mouseReleased", {"button": "left", "buttons": 0, "clickCount": 1}),
+    ):
+        params = {"type": typ, "x": x, "y": y}
+        params.update(extra)
+        sb.execute_cdp_cmd("Input.dispatchMouseEvent", params)
+        time.sleep(0.08)
 
 def handle_turnstile(sb) -> bool:
     print("🔍 处理 Cloudflare Turnstile 验证...")
@@ -293,112 +175,33 @@ def handle_turnstile(sb) -> bool:
     if sb.execute_script(_SOLVED_JS):
         print("✅ 已静默通过")
         return True
-    try:
-        fm = sb.execute_script(_IFRAME_MAP_JS)
-        print(f"  📄 页面 iframe: {fm}")
-    except Exception:
-        pass
-    for _ in range(3):
-        try: sb.execute_script(_EXPAND_JS)
-        except Exception: pass
-        time.sleep(0.5)
-    for attempt in range(4):
-        if sb.execute_script(_SOLVED_JS):
-            print(f"✅ Turnstile 通过（A 第 {attempt + 1} 次）")
-            return True
-        print(f"🖱️ [A] 第 {attempt + 1}/4 次调用 uc_gui_click_captcha...")
-        try:
-            if attempt < 2:
-                sb.uc_gui_click_captcha()
-            else:
-                sb.uc_gui_click_cf(frame="iframe", retry=True, blind=True)
-        except Exception as e:
-            print(f"⚠️ [A] 调用异常: {e}")
-        solved = False
-        for _ in range(8):
-            time.sleep(0.5)
-            if sb.execute_script(_SOLVED_JS):
-                solved = True
-                break
-        if solved:
-            print(f"✅ Turnstile 通过（A 第 {attempt + 1} 次）")
-            return True
-    for attempt in range(4):
-        if sb.execute_script(_SOLVED_JS):
-            print("✅ Turnstile 通过（B 前缀检查）")
-            return True
-        bbox = None
-        try:
-            bbox = sb.execute_script(_TURNSTILE_BBOX_JS)
-        except Exception:
-            bbox = None
-        if not bbox:
-            print("⚠️ [B] 未定位到 Turnstile iframe，稍等重试...")
-            time.sleep(2)
-            continue
-        try:
-            wi = sb.execute_script(_WININFO_JS)
-        except Exception:
-            wi = {"sx": 0, "sy": 0, "oh": 800, "ih": 768}
-        bar = wi.get("oh", 800) - wi.get("ih", 768)
-        cx = bbox["x"] + wi.get("sx", 0) + 30
-        cy = bbox["y"] + wi.get("sy", 0) + bar + max(28, int(bbox["h"]) // 2)
-        print(f"🖱️ [B] xdotool 点击复选框 ({cx}, {cy})  bbox={bbox}")
-        _xdotool_click(cx, cy)
-        solved = False
-        for _ in range(8):
-            time.sleep(0.5)
-            if sb.execute_script(_SOLVED_JS):
-                solved = True
-                break
-        if solved:
-            print(f"✅ Turnstile 通过（B 第 {attempt + 1} 次）")
-            return True
-        print(f"  ⚠️ [B] 第 {attempt + 1} 次未通过")
     for attempt in range(3):
         if sb.execute_script(_SOLVED_JS):
-            print("✅ Turnstile 通过（C 前缀检查）")
+            print("✅ Turnstile 通过")
             return True
-        print(f"🖱️ [C] 第 {attempt + 1}/3 切入 iframe 尝试...")
-        if not _switch_to_turnstile_frame(sb):
-            print("  ⚠️ [C] 未找到 Turnstile iframe")
-            sb.driver.switch_to.default_content()
+        box = None
+        try:
+            box = sb.execute_script(_TURNSTILE_BOX_JS)
+        except Exception as e:
+            print(f"⚠️ 读取 Turnstile 容器异常: {e}")
+        if not box:
+            print("⚠️ 未定位到 Turnstile 容器，稍等重试...")
             time.sleep(2)
             continue
+        cx = box["x"] + 20
+        cy = box["y"] + 32
+        print(f"🖱️ 第 {attempt + 1}/3 次 CDP 点击复选框 ({cx}, {cy})  bbox={box}")
         try:
-            cb = sb.driver.execute_script("""
-            (function(){
-                var cands = document.querySelectorAll(
-                    '[role="checkbox"], input[type="checkbox"],'+
-                    '[class*="checkbox"], [class*="btn-check"]'
-                );
-                for (var i = 0; i < cands.length; i++){
-                    var e = cands[i]; var r = e.getBoundingClientRect();
-                    if (r.width > 0 && r.height > 0) return e;
-                }
-                return null;
-            })()
-            """)
-            if cb is not None:
-                sb.driver.execute_script("arguments[0].focus(); arguments[0].click();", cb)
-                print("    [C] 已 click 复选框元素")
-            else:
-                sb.driver.switch_to.active_element.send_keys(" ")
-                print("    [C] 未找到复选框元素，发送空格键")
+            _cdp_click(sb, cx, cy)
         except Exception as e:
-            print(f"    ⚠️ [C] 异常: {e}")
-        finally:
-            sb.driver.switch_to.default_content()
-        solved = False
-        for _ in range(6):
+            print(f"⚠️ CDP 点击异常: {e}")
+        for _ in range(20):
             time.sleep(1)
             if sb.execute_script(_SOLVED_JS):
-                solved = True
-                break
-        if solved:
-            print(f"✅ Turnstile 通过（C 第 {attempt + 1} 次）")
-            return True
-    print("  ❌ Turnstile A/B/C 策略均失败")
+                print(f"✅ Turnstile 通过（第 {attempt + 1} 次）")
+                return True
+        print(f"  ⚠️ 第 {attempt + 1} 次未通过")
+    print("  ❌ Turnstile 验证失败")
     return False
 
 def login(sb, email, password) -> bool:
