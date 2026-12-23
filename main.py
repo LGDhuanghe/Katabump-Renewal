@@ -490,7 +490,8 @@ def main():
         raise SystemExit(1)
     IS_PROXY = os.environ.get("IS_PROXY", "false").lower() == "true"
     proxy_str = os.environ.get("PROXY_SERVER", "").strip() or "http://127.0.0.1:8080"
-    sb_kwargs = {"uc": True, "headless": False, "log_cdp": True}
+    sb_kwargs = {"uc": True, "headless": False, "log_cdp": True,
+                 "chromium_arg": "--ignore-gpu-blocklist"}
     if IS_PROXY:
         print(f"🔗 挂载代理: {proxy_str}")
         sb_kwargs["proxy"] = proxy_str
