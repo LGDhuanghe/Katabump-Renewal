@@ -85,6 +85,14 @@ _TURNSTILE_BOX_JS = """
 return (function(){ var box = document.querySelector('.cf-turnstile'); if (!box) return null; var r = box.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return null; return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; })()
 """
 
+_ERROR_CAPTURE_JS = """
+return (function(){ if (window.__kbErrors) return true; window.__kbErrors = []; window.addEventListener('error', function(e){ window.__kbErrors.push(String(e.message || e.error)); }); window.addEventListener('unhandledrejection', function(e){ window.__kbErrors.push('unhandledrejection: ' + String(e.reason)); }); return true; })()
+"""
+
+_READ_ERRORS_JS = """
+return (function(){ var e = window.__kbErrors || []; window.__kbErrors = []; return e; })()
+"""
+
 def js_fill_input(sb, selector: str, text: str):
     safe_text = text.replace('\\', '\\\\').replace('"', '\\"')
     sb.execute_script(f"""
@@ -169,8 +177,33 @@ def _cdp_click(sb, x: int, y: int):
         sb.execute_cdp_cmd("Input.dispatchMouseEvent", params)
         time.sleep(0.08)
 
+def _print_browser_errors(sb):
+    try:
+        logs = sb.driver.get_log("browser")
+    except Exception as e:
+        print(f"⚠️ 读取浏览器日志失败: {e}")
+        return
+    for entry in logs:
+        if entry.get("level") in ("SEVERE", "WARNING"):
+            print(f"  🧾 console {entry['level']}: {entry['message'][:400]}")
+
+def _print_page_errors(sb):
+    try:
+        errs = sb.execute_script(_READ_ERRORS_JS)
+    except Exception as e:
+        print(f"⚠️ 读取页面错误失败: {e}")
+        return
+    for msg in errs or []:
+        print(f"  🧾 page error: {str(msg)[:400]}")
+
 def handle_turnstile(sb) -> bool:
     print("🔍 处理 Cloudflare Turnstile 验证...")
+    try:
+        print(f"  🧪 UA: {sb.execute_script('return navigator.userAgent')}")
+        print(f"  🧪 navigator.webdriver: {sb.execute_script('return navigator.webdriver')}")
+        sb.execute_script(_ERROR_CAPTURE_JS)
+    except Exception as e:
+        print(f"⚠️ 读取浏览器信息失败: {e}")
     time.sleep(2)
     if sb.execute_script(_SOLVED_JS):
         print("✅ 已静默通过")
@@ -195,12 +228,19 @@ def handle_turnstile(sb) -> bool:
             _cdp_click(sb, cx, cy)
         except Exception as e:
             print(f"⚠️ CDP 点击异常: {e}")
-        for _ in range(20):
+        for wait_sec in range(1, 21):
             time.sleep(1)
             if sb.execute_script(_SOLVED_JS):
                 print(f"✅ Turnstile 通过（第 {attempt + 1} 次）")
                 return True
+            if wait_sec in (2, 5):
+                try:
+                    sb.save_screenshot(f"turnstile_after_click_{attempt + 1}_{wait_sec}s.png")
+                except Exception:
+                    pass
         print(f"  ⚠️ 第 {attempt + 1} 次未通过")
+        _print_browser_errors(sb)
+        _print_page_errors(sb)
     print("  ❌ Turnstile 验证失败")
     return False
 
@@ -450,7 +490,7 @@ def main():
         raise SystemExit(1)
     IS_PROXY = os.environ.get("IS_PROXY", "false").lower() == "true"
     proxy_str = os.environ.get("PROXY_SERVER", "").strip() or "http://127.0.0.1:8080"
-    sb_kwargs = {"uc": True, "headless": False}
+    sb_kwargs = {"uc": True, "headless": False, "log_cdp": True}
     if IS_PROXY:
         print(f"🔗 挂载代理: {proxy_str}")
         sb_kwargs["proxy"] = proxy_str
