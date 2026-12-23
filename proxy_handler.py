@@ -359,19 +359,10 @@ def generate_xray_vmess(parsed, cfg):
         "protocol": "vmess",
         "tag": "proxy",
         "settings": {
-            "vnext": [
-                {
-                    "address": cfg.get("add", ""),
-                    "port": int(cfg.get("port", 443)),
-                    "users": [
-                        {
-                            "id": cfg.get("id", ""),
-                            "alterId": int(cfg.get("aid", 0)),
-                            "security": cfg.get("scy", "auto"),
-                        }
-                    ],
-                }
-            ]
+            "address": cfg.get("add", ""),
+            "port": int(cfg.get("port", 443)),
+            "id": cfg.get("id", ""),
+            "security": cfg.get("scy", "auto"),
         },
     }
 
@@ -425,24 +416,16 @@ def generate_xray_vless(parsed, params):
         "protocol": "vless",
         "tag": "proxy",
         "settings": {
-            "vnext": [
-                {
-                    "address": parsed.hostname,
-                    "port": parsed.port or 443,
-                    "users": [
-                        {
-                            "id": parsed.username,
-                            "encryption": "none",
-                        }
-                    ],
-                }
-            ]
+            "address": parsed.hostname,
+            "port": parsed.port or 443,
+            "id": parsed.username,
+            "encryption": "none",
         },
     }
 
     flow = params.get("flow", [""])[0]
     if flow:
-        outbound["settings"]["vnext"][0]["users"][0]["flow"] = flow
+        outbound["settings"]["flow"] = flow
 
     stream_settings = {}
     security = params.get("security", [""])[0]
@@ -558,13 +541,9 @@ def generate_xray_trojan(parsed, params):
         "protocol": "trojan",
         "tag": "proxy",
         "settings": {
-            "servers": [
-                {
-                    "address": parsed.hostname,
-                    "port": parsed.port or 443,
-                    "password": unquote(parsed.username or ""),
-                }
-            ]
+            "address": parsed.hostname,
+            "port": parsed.port or 443,
+            "password": unquote(parsed.username or ""),
         },
     }
 
@@ -629,14 +608,10 @@ def generate_xray_shadowsocks(parsed, params):
         "protocol": "shadowsocks",
         "tag": "proxy",
         "settings": {
-            "servers": [
-                {
-                    "address": parsed.hostname,
-                    "port": parsed.port or 8388,
-                    "method": method,
-                    "password": password,
-                }
-            ]
+            "address": parsed.hostname,
+            "port": parsed.port or 8388,
+            "method": method,
+            "password": password,
         },
     }
 
@@ -649,22 +624,14 @@ def generate_xray_socks(parsed):
         "protocol": "socks",
         "tag": "proxy",
         "settings": {
-            "servers": [
-                {
-                    "address": parsed.hostname,
-                    "port": parsed.port or 1080,
-                }
-            ]
+            "address": parsed.hostname,
+            "port": parsed.port or 1080,
         },
     }
 
     if parsed.username:
-        outbound["settings"]["servers"][0]["users"] = [
-            {
-                "user": unquote(parsed.username),
-                "pass": unquote(parsed.password or ""),
-            }
-        ]
+        outbound["settings"]["user"] = unquote(parsed.username)
+        outbound["settings"]["pass"] = unquote(parsed.password or "")
 
     return outbound
 
@@ -675,22 +642,14 @@ def generate_xray_http(parsed):
         "protocol": "http",
         "tag": "proxy",
         "settings": {
-            "servers": [
-                {
-                    "address": parsed.hostname,
-                    "port": parsed.port or 8080,
-                }
-            ]
+            "address": parsed.hostname,
+            "port": parsed.port or 8080,
         },
     }
 
     if parsed.username:
-        outbound["settings"]["servers"][0]["users"] = [
-            {
-                "user": unquote(parsed.username),
-                "pass": unquote(parsed.password or ""),
-            }
-        ]
+        outbound["settings"]["user"] = unquote(parsed.username)
+        outbound["settings"]["pass"] = unquote(parsed.password or "")
 
     return outbound
 
@@ -834,10 +793,8 @@ def main():
         with open(config_file, "w") as f:
             json.dump(config, f, indent=2, ensure_ascii=False)
 
-        server = xray_outbound["settings"].get("vnext", [{}])[0].get("address") or \
-                 xray_outbound["settings"].get("servers", [{}])[0].get("address", "N/A")
-        port = xray_outbound["settings"].get("vnext", [{}])[0].get("port") or \
-               xray_outbound["settings"].get("servers", [{}])[0].get("port", "N/A")
+        server = xray_outbound["settings"].get("address", "N/A")
+        port = xray_outbound["settings"].get("port", "N/A")
 
         print(f"xray-core config generated: {config_file}")
         print(f"  Inbound: http://{LISTEN_HOST}:{LISTEN_PORT}")
